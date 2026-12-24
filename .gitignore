@@ -1,0 +1,21 @@
+# Virtual environment & cache Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.ipynb_checkpoints/
+
+# File rahasia & konfigurasi sensitif
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Editor, log & sistem operasi
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
