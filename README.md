@@ -4,15 +4,15 @@
 
 Aplikasi web bertema **Dark Aesthetic** (latar gelap elegan dengan aksen ungu dan biru neon lembut) berbasis **Streamlit** untuk membantu mahasiswa memprediksi tingkat ketergantungan terhadap *Artificial Intelligence* (**Rendah**, **Sedang**, atau **Tinggi**) menggunakan dua algoritma *Supervised Learning* terlatih tanpa training ulang:
 
-1. **Random Forest *(Default)*** — `model.joblib`.
-2. **Naive Bayes (`GaussianNB`)** — `naive_bayes_model.joblib`, mengacu pada referensi jurnal **Febrianti et al. (2026)**.
+1. **Random Forest *(Default)*** — `model.joblib` (model utama).
+2. **Naive Bayes (`CategoricalNB` + Kalibrasi Sigmoid)** — `naive_bayes_model.joblib`, mengacu pada referensi jurnal **Febrianti et al. (2026)** dan ditingkatkan dari `GaussianNB` melalui kalibrasi probabilitas agar sesuai dengan 24 fitur diskrit serta bebas saturasi probabilitas ekstrem.
 
 ---
 
 ## Alur Aplikasi
 
 1. **Beranda (Tampilan Awal):** Bersih dan minimalis tanpa navigasi atas, menampilkan judul, subjudul, penjelasan singkat fungsi website, panduan singkat cara menggunakan, dan tombol **Mulai Prediksi**.
-2. **Prediksi:** Tema gelap konsisten dengan tombol **Kembali ke Beranda**, panduan skala **1–5**, pilihan algoritma (**Random Forest** sebagai *default* atau **Naive Bayes**), formulir **24 pertanyaan** berbahasa sederhana (5 Profil Mahasiswa + 19 pernyataan pengalaman belajar), tombol **Prediksi**, serta hasil kategori, probabilitas, grafik gelap yang selaras, rekomendasi edukatif, dan disclaimer non-diagnosis.
+2. **Prediksi:** Tema gelap konsisten dengan tombol **Kembali ke Beranda**, panduan skala **1–5**, pilihan algoritma (**Random Forest** sebagai *default* sistem atau **Naive Bayes** varian *Categorical Naive Bayes*), formulir **24 pertanyaan** berbahasa sederhana (5 Profil Mahasiswa + 19 pernyataan pengalaman belajar), tombol **Prediksi**, serta hasil kategori, probabilitas, grafik gelap yang selaras, dan rekomendasi edukatif.
 
 ---
 
@@ -22,16 +22,27 @@ Seluruh hasil evaluasi dan perbandingan lengkap disimpan terpisah pada repositor
 
 - **Sumber Dataset:** Survei **Viet et al. (2026)** (*Data in Brief*, Vol. 67, 112952; $n = 1.579$ responden valid; pembagian identik 80% training $n = 1.263$ dan 20% testing $n = 316$, `random_state=42`, `stratify=y`).
 - **Fitur Prediktor (24 fitur):** `ASE1–ASE6`, `AST1–AST4`, `CT1–CT4`, `PE1–PE5`, `gender`, `year`, `university_type`, `major`, `ai_usage_duration` *(tanpa `AID1–AID5`)*.
+- **Konfigurasi Naive Bayes Terintegrasi:** `CategoricalNB(alpha=0.5, fit_prior=True)` dengan `OrdinalEncoder` kategori eksplisit pada 24 fitur diskrit + `CalibratedClassifierCV(method="sigmoid", cv=5)` yang dipilih murni melalui Stratified 5-Fold CV pada data training (`Log Loss CV = 0,6752` vs `2,0222` tanpa kalibrasi dan `0,6953` Isotonic).
 
-| Algoritma | Accuracy ($n=316$) | Macro F1 ($n=316$) | Accuracy Non-Overlap ($n=270$) | Macro F1 Non-Overlap ($n=270$) |
-| :--- | :---: | :---: | :---: | :---: |
-| **Random Forest (Tuned — Default)** | **0,6772** | **0,6150** | **0,6259** | **0,5805** |
-| **Naive Bayes (GaussianNB)** | 0,6424 | 0,5536 | 0,5852 | 0,5175 |
-| *DummyClassifier (`most_frequent`)* | 0,5759 | 0,2436 | 0,5556 | 0,2381 |
+### Evaluasi Seluruh Data Testing ($n = 316$)
 
-> **Penentuan Algoritma Default:** **Random Forest** dipertahankan sebagai algoritma *default* karena memperoleh **Macro F1-Score** terbaik pada pengujian penuh maupun non-overlap.
+| Algoritma | Accuracy | Macro F1 | Weighted F1 | Log Loss ↓ | Multiclass Brier ↓ | $\% \ge 98\%$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Random Forest (Tuned — Default)** | 0,6772 | **0,6150** | **0,6803** | **0,7146** | **0,4159** | 8,23% |
+| **CategoricalNB + Sigmoid** *(aktif)* | **0,6835** | 0,5537 | 0,6659 | 0,7171 | 0,4239 | **0,00%** |
+| *GaussianNB (arsip lama)* | 0,6424 | 0,5536 | 0,6456 | 2,5011 | 0,6515 | 72,15% |
+| *DummyClassifier (`most_frequent`)* | 0,5759 | 0,2436 | 0,4210 | — | — | — |
 
-> **Disclaimer:** Hasil prediksi merupakan perkiraan model *machine learning* berbasis data survei dan **bukan diagnosis psikologis atau penilaian klinis resmi**.
+### Evaluasi Sensitivitas Non-Overlap ($n = 270$)
+
+| Algoritma | Accuracy | Macro F1 | Weighted F1 | Log Loss ↓ | Multiclass Brier ↓ |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Random Forest (Tuned — Default)** | 0,6259 | **0,5805** | **0,6290** | 0,8089 | **0,4786** |
+| **CategoricalNB + Sigmoid** *(aktif)* | **0,6333** | 0,5207 | 0,6147 | **0,8026** | 0,4819 |
+| *GaussianNB (arsip lama)* | 0,5852 | 0,5175 | 0,5877 | 2,8690 | 0,7551 |
+| *DummyClassifier (`most_frequent`)* | 0,5556 | 0,2381 | 0,3968 | — | — |
+
+> **Penentuan Algoritma Utama:** **Random Forest** dipertahankan sebagai model utama dan *default* karena memperoleh **Macro F1-Score** tertinggi secara konsisten pada pengujian penuh (`0,6150`) maupun non-overlap (`0,5805`) serta lebih seimbang mengenali kelas minoritas `Rendah` (`F1 = 0,4444`). **CategoricalNB + Kalibrasi Sigmoid** menggantikan `GaussianNB` sebagai model Naive Bayes karena memperbaiki kalibrasi probabilitas secara drastis (*Log Loss* turun `2,5011` → `0,7171`, saturasi $\ge 98\%$ turun `72,15%` → `0,00%`) dan meningkatkan *Accuracy* (`+4,11%`).
 
 ---
 
@@ -49,8 +60,8 @@ AI-DEPENDENCE-PREDICTOR/
 ├── .streamlit/
 │   └── config.toml            # Tema Dark Aesthetic (hitam/dark navy, aksen ungu & teks putih)
 ├── app.py                     # Aplikasi utama Streamlit (Beranda -> Prediksi)
-├── model.joblib               # Pipeline final Random Forest (default)
-├── naive_bayes_model.joblib   # Pipeline Naive Bayes / GaussianNB (pembanding)
+├── model.joblib               # Pipeline final Random Forest (utama/default)
+├── naive_bayes_model.joblib   # Pipeline CategoricalNB + Kalibrasi Sigmoid (Naive Bayes)
 ├── requirements.txt           # Dependensi Python kompatibel model & Streamlit Cloud
 ├── README.md                  # Dokumentasi aplikasi
 └── .gitignore                 # Pengabaian cache, virtual environment & file rahasia

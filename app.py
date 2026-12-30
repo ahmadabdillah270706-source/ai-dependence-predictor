@@ -6,7 +6,7 @@ Aplikasi Streamlit bertema Dark Aesthetic yang bersih, elegan, dan minimalis
 dengan alur dua halaman (Beranda -> Prediksi) tanpa navigasi atas.
 Menggunakan dua pipeline model tersimpan tanpa training ulang:
 - Random Forest (default — `model.joblib`)
-- Naive Bayes (pembanding — `naive_bayes_model.joblib`)
+- Naive Bayes / Categorical Naive Bayes + Kalibrasi Sigmoid (`naive_bayes_model.joblib`)
 """
 
 from __future__ import annotations
@@ -500,8 +500,9 @@ def render_prediksi() -> None:
             with st.container(border=True):
                 st.markdown("**Naive Bayes**")
                 st.caption(
-                    "Naive Bayes adalah algoritma yang menggunakan perhitungan probabilitas "
-                    "untuk memperkirakan tingkat ketergantungan mahasiswa terhadap AI."
+                    "Naive Bayes (Categorical Naive Bayes) adalah algoritma yang menggunakan "
+                    "perhitungan probabilitas pada data kategorikal dan skala penilaian untuk "
+                    "memperkirakan tingkat ketergantungan mahasiswa terhadap AI."
                 )
 
         st.divider()
