@@ -1,29 +1,44 @@
-# 🤖 AI Dependence Predictor
+# AI Dependence Predictor
 
 **Prediksi Tingkat Ketergantungan Mahasiswa terhadap AI**
 
-Aplikasi web sederhana, modern, dan interaktif berbasis **Streamlit** untuk memprediksi tingkat ketergantungan mahasiswa terhadap *Artificial Intelligence* (**Rendah**, **Sedang**, atau **Tinggi**) menggunakan model **Random Forest** yang telah dilatih sebelumnya (`model.joblib`).
+Aplikasi web bertema **Dark Aesthetic** (latar gelap elegan dengan aksen ungu dan biru neon lembut) berbasis **Streamlit** untuk membantu mahasiswa memprediksi tingkat ketergantungan terhadap *Artificial Intelligence* (**Rendah**, **Sedang**, atau **Tinggi**) menggunakan dua algoritma *Supervised Learning* terlatih tanpa training ulang:
+
+1. **Random Forest *(Default)*** — `model.joblib`.
+2. **Naive Bayes (`GaussianNB`)** — `naive_bayes_model.joblib`, mengacu pada referensi jurnal **Febrianti et al. (2026)**.
 
 ---
 
-## Alur Aplikasi (2 Halaman Utama)
+## Alur Aplikasi
 
-1. **Beranda:** Menampilkan pengenalan aplikasi, informasi singkat algoritma Random Forest beserta hasil evaluasi testing, dan tombol **Mulai Prediksi**.
-2. **Prediksi:** Menampilkan formulir **5 Informasi Mahasiswa** dan **19 Indikator Penilaian Akademik** (terkelompok dalam 4 bagian yang dapat dibuka/ditutup pada skala Likert 1–5), tombol **Prediksi Sekarang** dan **Kembali ke Beranda**, serta tampilan hasil kategori (**🟢 Rendah / 🟡 Sedang / 🔴 Tinggi**), rincian & grafik batang probabilitas, rekomendasi edukatif, dan disclaimer non-diagnosis psikologis.
+1. **Beranda (Tampilan Awal):** Bersih dan minimalis tanpa navigasi atas, menampilkan judul, subjudul, penjelasan singkat fungsi website, panduan singkat cara menggunakan, dan tombol **Mulai Prediksi**.
+2. **Prediksi:** Tema gelap konsisten dengan tombol **Kembali ke Beranda**, panduan skala **1–5**, pilihan algoritma (**Random Forest** sebagai *default* atau **Naive Bayes**), formulir **24 pertanyaan** berbahasa sederhana (5 Profil Mahasiswa + 19 pernyataan pengalaman belajar), tombol **Prediksi**, serta hasil kategori, probabilitas, grafik gelap yang selaras, rekomendasi edukatif, dan disclaimer non-diagnosis.
 
 ---
 
-## Ringkasan Model & Evaluasi
+## Ringkasan Model & Hasil Evaluasi Aktual (Arsip Penelitian)
 
-- **Metode:** *Supervised Learning* — *Multiclass Classification* (3 kelas).
-- **Algoritma:** *Tuned Random Forest Classifier* (`200` pohon, `max_depth=12`, `min_samples_leaf=5`, `min_samples_split=10`, `max_features=0.5`, `class_weight="balanced_subsample"`, `random_state=42`) beserta `ColumnTransformer` tersimpan utuh di `model.joblib`.
-- **Sumber Dataset:** Survei **Viet et al. (2026)** (*Data in Brief*, Vol. 67, 112952; $n = 1.579$ responden mahasiswa valid; 80% training $n = 1.263$, 20% testing $n = 316$).
-- **Fitur Prediktor (24 fitur):** `ASE1–ASE6`, `AST1–AST4`, `CT1–CT4`, `PE1–PE5`, serta `gender`, `year`, `university_type`, `major`, dan `ai_usage_duration` *(tanpa `AID1–AID5` untuk mencegah data leakage)*.
-- **Hasil Evaluasi Testing ($n = 316$):** Akurasi **67,72%** | Macro F1-Score **0,6150** | Weighted F1-Score **0,6803**.
-- **Uji Sensitivitas Non-Overlap ($n = 270$):** Akurasi **62,59%** | Macro F1-Score **0,5805**.
-- **Pembanding `DummyClassifier(most_frequent)` ($n = 316$):** Akurasi **57,59%** | Macro F1-Score **0,2436**.
+Seluruh hasil evaluasi dan perbandingan lengkap disimpan terpisah pada repositori penelitian (`AI-DEPENDENCY-RANDOM-FOREST/outputs/`) untuk kebutuhan laporan dan presentasi akademik:
 
-> **Keterbatasan & Disclaimer:** Hasil prediksi merupakan estimasi model *machine learning* berbasis data survei dan **bukan diagnosis psikologis atau penilaian klinis resmi**. Kategori Rendah, Sedang, dan Tinggi merupakan keputusan metodologis proyek berbasis interval skala Likert 1–5.
+- **Sumber Dataset:** Survei **Viet et al. (2026)** (*Data in Brief*, Vol. 67, 112952; $n = 1.579$ responden valid; pembagian identik 80% training $n = 1.263$ dan 20% testing $n = 316$, `random_state=42`, `stratify=y`).
+- **Fitur Prediktor (24 fitur):** `ASE1–ASE6`, `AST1–AST4`, `CT1–CT4`, `PE1–PE5`, `gender`, `year`, `university_type`, `major`, `ai_usage_duration` *(tanpa `AID1–AID5`)*.
+
+| Algoritma | Accuracy ($n=316$) | Macro F1 ($n=316$) | Accuracy Non-Overlap ($n=270$) | Macro F1 Non-Overlap ($n=270$) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Random Forest (Tuned — Default)** | **0,6772** | **0,6150** | **0,6259** | **0,5805** |
+| **Naive Bayes (GaussianNB)** | 0,6424 | 0,5536 | 0,5852 | 0,5175 |
+| *DummyClassifier (`most_frequent`)* | 0,5759 | 0,2436 | 0,5556 | 0,2381 |
+
+> **Penentuan Algoritma Default:** **Random Forest** dipertahankan sebagai algoritma *default* karena memperoleh **Macro F1-Score** terbaik pada pengujian penuh maupun non-overlap.
+
+> **Disclaimer:** Hasil prediksi merupakan perkiraan model *machine learning* berbasis data survei dan **bukan diagnosis psikologis atau penilaian klinis resmi**.
+
+---
+
+## Referensi
+
+1. **Viet, N. H., et al. (2026).** *Survey on Academic Self-Efficacy, Academic Stress, Critical Thinking, Performance Expectations, and Students' AI Dependency.* Data in Brief, Vol. 67, 112952.
+2. **Febrianti, R., Fitriana, S., Asrafah, & Amukune, S. (2026).** *Predicting Student Dependency on ChatGPT for Academic Tasks Using Naive Bayes Classification.* AIEDS, 1(2), 10–21.
 
 ---
 
@@ -31,38 +46,24 @@ Aplikasi web sederhana, modern, dan interaktif berbasis **Streamlit** untuk memp
 
 ```text
 AI-DEPENDENCE-PREDICTOR/
-├── app.py                  # Aplikasi utama Streamlit (Beranda & Prediksi)
-├── model.joblib            # Pipeline final Random Forest + preprocessing tersimpan
-├── requirements.txt        # Dependensi Python kompatibel model & Streamlit Cloud
-├── README.md               # Dokumentasi ringkas aplikasi
-└── .gitignore              # Pengabaian cache, virtual environment & file rahasia
+├── .streamlit/
+│   └── config.toml            # Tema Dark Aesthetic (hitam/dark navy, aksen ungu & teks putih)
+├── app.py                     # Aplikasi utama Streamlit (Beranda -> Prediksi)
+├── model.joblib               # Pipeline final Random Forest (default)
+├── naive_bayes_model.joblib   # Pipeline Naive Bayes / GaussianNB (pembanding)
+├── requirements.txt           # Dependensi Python kompatibel model & Streamlit Cloud
+├── README.md                  # Dokumentasi aplikasi
+└── .gitignore                 # Pengabaian cache, virtual environment & file rahasia
 ```
-
-*(Seluruh arsip penelitian — dataset mentah, data olahan, skrip preprocessing/EDA/training/evaluasi, hasil grafik, jurnal referensi, dan `dokumentasi_proyek.md` — disimpan terpisah secara utuh di folder `AI-DEPENDENCY-RANDOM-FOREST/`.)*
 
 ---
 
-## Cara Menjalankan Aplikasi
+## Cara Menjalankan Secara Lokal
 
-Dari terminal (Windows PowerShell) di dalam folder `AI-DEPENDENCE-PREDICTOR/`:
+Dari **Command Prompt (CMD)**:
 
-```powershell
-# 1. Buat & aktifkan virtual environment (jika belum ada)
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-# 2. Instal dependensi
-pip install -r requirements.txt
-
-# 3. Jalankan aplikasi Streamlit
-streamlit run app.py
+```cmd
+cd /d "d:\UNIVERSITAS_ISLAM_INDONESIA_(UII)\MATAKULIAH_INFORMATIKA\SEMESTER_3\FUNDAMEN SAIND DATA\2ORANGBAIK\AI-DEPENDENCE-PREDICTOR" && ..\AI-DEPENDENCY-RANDOM-FOREST\.venv\Scripts\streamlit.exe run app.py
 ```
 
-Aplikasi akan terbuka pada `http://localhost:8501` dengan halaman **Beranda** sebagai tampilan awal.
-
-### Deployment ke Streamlit Community Cloud
-1. Buat repositori baru di GitHub dan unggah **hanya isi folder `AI-DEPENDENCE-PREDICTOR/`** (5 file: `app.py`, `model.joblib`, `requirements.txt`, `README.md`, `.gitignore`).
-2. Buka [share.streamlit.io](https://share.streamlit.io) dan hubungkan akun GitHub Anda.
-3. Pilih repositori, branch (`main`), dan atur **Main file path** ke `app.py`.
-4. Klik **Advanced settings** dan pilih **Python version: 3.13** agar selaras dengan `scikit-learn==1.10.0` dan `model.joblib`.
-5. Klik **Deploy!** dan tunggu hingga instalasi selesai.
+Aplikasi akan terbuka pada `http://localhost:8501`.

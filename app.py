@@ -2,9 +2,11 @@
 AI Dependence Predictor
 Prediksi Tingkat Ketergantungan Mahasiswa terhadap AI
 
-Aplikasi Streamlit dua halaman (Beranda & Prediksi) yang mandiri (self-contained)
-dan menggunakan pipeline final Tuned Random Forest tersimpan (`model.joblib`)
-tanpa melakukan training ulang.
+Aplikasi Streamlit bertema Dark Aesthetic yang bersih, elegan, dan minimalis
+dengan alur dua halaman (Beranda -> Prediksi) tanpa navigasi atas.
+Menggunakan dua pipeline model tersimpan tanpa training ulang:
+- Random Forest (default — `model.joblib`)
+- Naive Bayes (pembanding — `naive_bayes_model.joblib`)
 """
 
 from __future__ import annotations
@@ -21,12 +23,13 @@ import streamlit as st
 
 # Path relatif terhadap direktori aplikasi (portabel untuk lokal & Streamlit Cloud)
 APP_DIR = Path(__file__).resolve().parent
-MODEL_PATH = APP_DIR / "model.joblib"
+RF_MODEL_PATH = APP_DIR / "model.joblib"
+NB_MODEL_PATH = APP_DIR / "naive_bayes_model.joblib"
 
-# Konfigurasi halaman terpusat, bersih, tanpa sidebar navigasi kompleks
+# Konfigurasi halaman terpusat, minimalis, dan responsif
 st.set_page_config(
     page_title="AI Dependence Predictor",
-    page_icon="🤖",
+    page_icon="✦",
     layout="centered",
     initial_sidebar_state="collapsed",
 )
@@ -51,134 +54,271 @@ TARGET_CLASSES: List[str] = ["Rendah", "Sedang", "Tinggi"]
 
 # Kode kategori demografi & durasi penggunaan AI sesuai dataset Viet et al. (2026)
 CATEGORY_LABELS: Dict[str, Dict[int, str]] = {
-    "gender": {0: "Perempuan (Female)", 1: "Laki-laki (Male)"},
+    "gender": {0: "Perempuan", 1: "Laki-laki"},
     "year": {
-        1: "Tahun ke-1",
-        2: "Tahun ke-2",
-        3: "Tahun ke-3",
-        4: "Tahun ke-4",
-        5: "Tahun ke-5",
+        1: "Tahun ke-1 (Semester 1–2)",
+        2: "Tahun ke-2 (Semester 3–4)",
+        3: "Tahun ke-3 (Semester 5–6)",
+        4: "Tahun ke-4 (Semester 7–8)",
+        5: "Tahun ke-5 atau lebih",
     },
     "university_type": {
-        0: "Universitas Swasta (Private)",
-        1: "Universitas Negeri (Public)",
+        0: "Universitas Swasta",
+        1: "Universitas Negeri",
     },
     "major": {
-        1: "Pendidikan (Education)",
-        2: "Teknik (Engineering)",
-        3: "Ekonomi (Economic)",
-        4: "Bahasa (Language)",
-        5: "Lainnya (Others)",
+        1: "Pendidikan",
+        2: "Teknik / Rekayasa",
+        3: "Ekonomi & Bisnis",
+        4: "Bahasa & Sastra",
+        5: "Bidang Lainnya",
     },
     "ai_usage_duration": {
         1: "Kurang dari 1 tahun",
-        2: "1 sampai < 2 tahun",
+        2: "1 sampai kurang dari 2 tahun",
         3: "2 tahun atau lebih",
     },
 }
 
-# Terjemahan 19 butir pernyataan akademik asli dari Tabel 2 Viet et al. (2026)
+# 19 pernyataan akademik dalam bahasa mahasiswa yang sederhana & sesuai makna asli Viet et al. (2026)
 INDICATOR_DESCRIPTIONS: Dict[str, str] = {
-    "ase1": "Percaya diri memahami konsep paling kompleks yang disampaikan di kelas.",
-    "ase2": "Percaya diri mampu mengerjakan tugas dan ujian dengan sangat baik.",
-    "ase3": "Mampu menguasai keterampilan yang diajarkan pada mata kuliah.",
-    "ase4": "Percaya diri belajar mandiri dan memahami materi perkuliahan sendiri.",
-    "ase5": "Mampu meraih hasil akademik yang baik melalui kemampuan sendiri.",
-    "ase6": "Mampu mencapai tujuan akademik meskipun menghadapi tantangan.",
-    "ast1": "Khawatir mengenai peluang mendapatkan pekerjaan yang baik setelah lulus.",
-    "ast2": "Merasa kewalahan dengan banyaknya beban tugas akademik.",
-    "ast3": "Merasa cemas menghadapi tenggat waktu (deadline) dan tuntutan akademik.",
-    "ast4": "Khawatir tidak mampu memenuhi ekspektasi akademik.",
-    "ct1": "Menganalisis informasi secara cermat sebelum menerimanya sebagai kebenaran.",
-    "ct2": "Mengevaluasi berbagai sudut pandang sebelum menarik kesimpulan.",
-    "ct3": "Mampu menentukan relevansi dan validitas suatu argumen.",
-    "ct4": "Mengembangkan solusi kreatif untuk permasalahan yang kompleks.",
-    "pe1": "Penggunaan AI meningkatkan performa akademik saya.",
-    "pe2": "AI membantu menyelesaikan tugas belajar lebih cepat.",
-    "pe3": "Alat AI meningkatkan produktivitas belajar saya.",
-    "pe4": "Penggunaan AI membuat tugas belajar menjadi lebih efisien.",
-    "pe5": "Alat AI membantu saya meraih nilai yang lebih baik.",
+    "ase1": "Saya yakin dapat memahami materi kuliah yang paling sulit di kelas.",
+    "ase2": "Saya yakin mampu mengerjakan tugas dan ujian dengan hasil yang sangat baik.",
+    "ase3": "Saya mampu menguasai keterampilan yang diajarkan pada mata kuliah yang saya ambil.",
+    "ase4": "Saya percaya diri belajar mandiri dan memahami materi perkuliahan sendiri.",
+    "ase5": "Saya mampu meraih nilai dan prestasi akademik yang baik dengan kemampuan sendiri.",
+    "ase6": "Saya yakin dapat mencapai target belajar meskipun menghadapi berbagai tantangan.",
+    "ast1": "Saya merasa khawatir tentang peluang mendapatkan pekerjaan yang baik setelah lulus.",
+    "ast2": "Saya merasa kewalahan dengan banyaknya beban tugas perkuliahan.",
+    "ast3": "Saya merasa cemas saat menghadapi tenggat waktu (deadline) dan tuntutan kuliah.",
+    "ast4": "Saya khawatir tidak mampu memenuhi harapan atau standar akademik.",
+    "ct1": "Saya memeriksa dan menganalisis informasi dengan teliti sebelum memercayainya.",
+    "ct2": "Saya mempertimbangkan berbagai sudut pandang sebelum menarik kesimpulan.",
+    "ct3": "Saya mampu menilai apakah suatu argumen atau sumber informasi benar dan relevan.",
+    "ct4": "Saya terbiasa mencari cara dan solusi kreatif untuk menyelesaikan masalah yang rumit.",
+    "pe1": "Menggunakan AI membantu meningkatkan hasil belajar saya.",
+    "pe2": "AI membantu saya menyelesaikan tugas kuliah dengan lebih cepat.",
+    "pe3": "AI membuat aktivitas belajar saya menjadi lebih produktif.",
+    "pe4": "Menggunakan AI membuat pengerjaan tugas kuliah menjadi lebih mudah dan efisien.",
+    "pe5": "AI membantu saya memperoleh nilai akademik yang lebih baik.",
 }
 
 LIKERT_OPTIONS: List[int] = [1, 2, 3, 4, 5]
 
-NON_DIAGNOSIS_DISCLAIMER = (
-    "Hasil ini merupakan prediksi berbasis model machine learning (Random Forest) "
-    "dari pola data survei, bukan diagnosis psikologis atau penilaian klinis resmi. "
-    "Kategori Rendah, Sedang, dan Tinggi merupakan keputusan metodologis proyek "
-    "berdasarkan interval skala Likert 1–5."
-)
-
-# Warna konsisten: Hijau = Rendah, Kuning = Sedang, Merah = Tinggi
 RESULT_CONFIG: Dict[str, Dict[str, Any]] = {
     "Rendah": {
-        "icon": "🟢",
+        "label": "Rendah",
         "title": "Tingkat Ketergantungan Rendah",
-        "color": "#1E8449",
-        "bg": "#EAFAF1",
-        "border": "#2ECC71",
+        "accent": "#34D399",
         "description": (
-            "Berdasarkan data yang dimasukkan, model memperkirakan tingkat ketergantungan "
-            "terhadap AI berada pada kategori rendah."
+            "Penggunaan AI masih terkendali dan kamu tetap mengandalkan kemampuan berpikir "
+            "serta kemandirian belajarmu sendiri."
         ),
         "recommendations": [
-            "Pertahankan kemandirian belajar dan kebiasaan memverifikasi ulang setiap informasi dari AI.",
-            "Gunakan AI secara selektif sebagai alat bantu eksplorasi konsep atau umpan balik, bukan pengganti proses berpikir.",
-            "Terus kembangkan kemampuan berpikir kritis dan manajemen waktu belajar secara konsisten.",
+            "Pertahankan kebiasaan belajar mandiri dan selalu periksa ulang informasi yang diberikan AI.",
+            "Gunakan AI sebagai alat bantu eksplorasi ide, bukan pengganti proses berpikir.",
+            "Terus latih kemampuan berpikir kritis dan manajemen waktu belajar secara konsisten.",
         ],
     },
     "Sedang": {
-        "icon": "🟡",
+        "label": "Sedang",
         "title": "Tingkat Ketergantungan Sedang",
-        "color": "#9A6700",
-        "bg": "#FEF9E7",
-        "border": "#F1C40F",
+        "accent": "#FBBF24",
         "description": (
-            "Berdasarkan data yang dimasukkan, model memperkirakan tingkat ketergantungan "
-            "terhadap AI berada pada kategori sedang."
+            "Kamu cukup terbantu oleh AI dalam aktivitas kuliah, sehingga penting menjaga batas "
+            "agar kemandirian belajarmu tetap terjaga."
         ),
         "recommendations": [
-            "Biasakan menyusun kerangka pemikiran atau draf awal secara mandiri sebelum meminta bantuan AI.",
-            "Selalu periksa kembali ketepatan logika, sumber referensi, dan konteks jawaban yang dihasilkan AI.",
-            "Atur batasan kapan AI dipakai untuk memahami konsep dan kapan tugas dikerjakan sepenuhnya secara mandiri.",
+            "Biasakan menyusun kerangka pemikiran atau draf awal sendiri sebelum meminta bantuan AI.",
+            "Selalu cek ulang ketepatan fakta, logika, dan sumber referensi dari jawaban AI.",
+            "Tetapkan batas kapan AI dipakai memahami konsep dan kapan tugas dikerjakan mandiri.",
         ],
     },
     "Tinggi": {
-        "icon": "🔴",
+        "label": "Tinggi",
         "title": "Tingkat Ketergantungan Tinggi",
-        "color": "#B03A2E",
-        "bg": "#FDEDEC",
-        "border": "#E74C3C",
+        "accent": "#F87171",
         "description": (
-            "Berdasarkan data yang dimasukkan, model memperkirakan tingkat ketergantungan "
-            "terhadap AI berada pada kategori tinggi."
+            "Pola jawaban menunjukkan kecenderungan cukup tinggi dalam mengandalkan AI saat "
+            "mengerjakan tugas atau menghadapi tekanan kuliah."
         ),
         "recommendations": [
-            "Kurangi ketergantungan pada AI secara bertahap dengan melatih penyelesaian soal atau ringkasan materi secara mandiri.",
-            "Kelola beban tugas dan tenggat waktu lebih awal agar tidak terdorong mencari jawaban instan saat stres akademik meningkat.",
-            "Manfaatkan diskusi bersama dosen atau rekan kuliah untuk memperkuat pemahaman materi dan kepercayaan diri akademik.",
+            "Kurangi pemakaian AI secara bertahap dengan mencoba merangkum materi atau menjawab soal sendiri terlebih dahulu.",
+            "Atur jadwal pengerjaan tugas lebih awal agar tidak terdorong mencari jawaban instan saat tenggat waktu mendekat.",
+            "Perbanyak diskusi bersama dosen atau rekan kuliah untuk memperkuat pemahaman materi dan rasa percaya diri.",
         ],
     },
 }
 
 BAR_COLORS: Dict[str, str] = {
-    "Rendah": "#2ECC71",  # Hijau
-    "Sedang": "#F1C40F",  # Kuning
-    "Tinggi": "#E74C3C",  # Merah
+    "Rendah": "#34D399",  # Emerald neon lembut
+    "Sedang": "#FBBF24",  # Amber lembut
+    "Tinggi": "#F87171",  # Coral lembut
 }
+
+
+# =============================================================================
+# DARK AESTHETIC CSS (DIINJEKSI VIA st.html AGAR TIDAK PERNAH TAMPIL SEBAGAI TEKS)
+# =============================================================================
+DARK_AESTHETIC_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+html, body, .stApp {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.stApp {
+    background:
+        radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.16), transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.13), transparent 40%),
+        linear-gradient(180deg, #070A12 0%, #0B1020 55%, #090D16 100%);
+    color: #F8FAFC;
+}
+
+.block-container {
+    max-width: 820px;
+    padding-top: 2.2rem;
+    padding-bottom: 3.2rem;
+}
+
+#MainMenu, footer {
+    visibility: hidden;
+}
+
+/* Tipografi halus & nyaman dibaca */
+h1, h2, h3, h4 {
+    color: #F8FAFC !important;
+    letter-spacing: -0.02em;
+}
+
+p, li, label, .stMarkdown {
+    color: #E2E8F0;
+}
+
+[data-testid="stCaptionContainer"] p {
+    color: #94A3B8 !important;
+}
+
+/* Card minimalis bawaan Streamlit (st.container(border=True)) */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: rgba(17, 24, 39, 0.72) !important;
+    border: 1px solid rgba(139, 92, 246, 0.24) !important;
+    border-radius: 16px !important;
+    padding: 0.45rem 0.55rem !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
+    backdrop-filter: blur(8px);
+}
+
+/* Formulir Prediksi */
+[data-testid="stForm"] {
+    background: rgba(15, 23, 42, 0.78) !important;
+    border: 1px solid rgba(99, 102, 241, 0.25) !important;
+    border-radius: 18px !important;
+    padding: 1.4rem 1.4rem 1.2rem 1.4rem !important;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.38) !important;
+}
+
+/* Expander gelap yang rapi */
+[data-testid="stExpander"] {
+    background: rgba(17, 24, 39, 0.65) !important;
+    border: 1px solid rgba(56, 189, 248, 0.18) !important;
+    border-radius: 14px !important;
+}
+
+/* Tombol Primer (Ungu -> Biru Neon Lembut) */
+.stButton > button[kind="primary"],
+[data-testid="stFormSubmitButton"] > button {
+    background: linear-gradient(135deg, #7C3AED 0%, #2563EB 100%) !important;
+    color: #FFFFFF !important;
+    border: 1px solid rgba(167, 139, 250, 0.45) !important;
+    border-radius: 12px !important;
+    font-weight: 600 !important;
+    padding: 0.65rem 1.35rem !important;
+    box-shadow: 0 8px 22px rgba(124, 58, 237, 0.28) !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease !important;
+}
+
+.stButton > button[kind="primary"]:hover,
+[data-testid="stFormSubmitButton"] > button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 28px rgba(56, 189, 248, 0.30) !important;
+    filter: brightness(1.08);
+}
+
+/* Tombol Sekunder (Kembali ke Beranda) */
+.stButton > button[kind="secondary"] {
+    background: rgba(17, 24, 39, 0.85) !important;
+    color: #CBD5E1 !important;
+    border: 1px solid rgba(148, 163, 184, 0.28) !important;
+    border-radius: 12px !important;
+    font-weight: 500 !important;
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease !important;
+}
+
+.stButton > button[kind="secondary"]:hover {
+    border-color: rgba(56, 189, 248, 0.6) !important;
+    color: #FFFFFF !important;
+    background: rgba(30, 41, 59, 0.9) !important;
+}
+
+/* Metric cards bersih */
+[data-testid="stMetric"] {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(139, 92, 246, 0.22);
+    border-radius: 14px;
+    padding: 0.85rem 1rem;
+}
+
+[data-testid="stMetricLabel"] p {
+    color: #94A3B8 !important;
+    font-weight: 600 !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: #F8FAFC !important;
+}
+
+hr {
+    border-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+/* Responsif untuk smartphone */
+@media (max-width: 768px) {
+    .block-container {
+        padding-top: 1.2rem;
+        padding-left: 0.95rem;
+        padding-right: 0.95rem;
+    }
+    [data-testid="stForm"] {
+        padding: 1rem 0.9rem !important;
+    }
+}
+</style>
+"""
 
 
 # =============================================================================
 # FUNGSI PEMUATAN MODEL, VALIDASI, PREDIKSI & VISUALISASI
 # =============================================================================
 @st.cache_resource
-def load_model():
-    """Memuat pipeline final Random Forest sekali saja dari model.joblib."""
-    if not MODEL_PATH.exists():
+def load_models() -> Dict[str, Any]:
+    """Memuat pipeline Random Forest dan Naive Bayes sekali saja tanpa training ulang."""
+    missing = [str(p.name) for p in (RF_MODEL_PATH, NB_MODEL_PATH) if not p.exists()]
+    if missing:
         raise FileNotFoundError(
-            f"File model tidak ditemukan: {MODEL_PATH}. Pastikan `model.joblib` berada di direktori root proyek."
+            f"File model tidak ditemukan: {', '.join(missing)}. "
+            "Pastikan `model.joblib` dan `naive_bayes_model.joblib` berada di root aplikasi."
         )
-    return joblib.load(MODEL_PATH)
+    return {
+        "Random Forest": joblib.load(RF_MODEL_PATH),
+        "Naive Bayes": joblib.load(NB_MODEL_PATH),
+    }
+
+
+def fmt_pct(val: float, digits: int = 2) -> str:
+    """Memformat proporsi (0-1) menjadi persentase berbahasa Indonesia."""
+    return f"{val * 100:.{digits}f}%".replace(".", ",")
 
 
 def validate_and_build_input_df(input_data: Dict[str, Any]) -> pd.DataFrame:
@@ -195,7 +335,7 @@ def validate_and_build_input_df(input_data: Dict[str, Any]) -> pd.DataFrame:
             raise ValueError(f"Nilai '{feat}' harus berupa bilangan bulat valid.") from exc
 
         if feat in NUMERIC_FEATURES and val not in LIKERT_OPTIONS:
-            raise ValueError(f"Nilai indikator Likert '{feat}' harus berada pada rentang 1–5 (diterima: {val}).")
+            raise ValueError(f"Nilai indikator skala '{feat}' harus berada pada rentang 1–5 (diterima: {val}).")
         if feat in CATEGORY_LABELS and val not in CATEGORY_LABELS[feat]:
             raise ValueError(f"Kode kategori '{feat}' tidak valid: {val}.")
 
@@ -221,32 +361,44 @@ def run_prediction(input_data: Dict[str, Any], pipeline) -> Dict[str, Any]:
     }
 
 
-def plot_probability_chart(probabilities: Dict[str, float]):
-    """Membuat grafik batang horizontal probabilitas untuk ketiga kelas."""
+def plot_probability_chart(probabilities: Dict[str, float], algorithm_name: str):
+    """Membuat grafik batang horizontal probabilitas dengan tema gelap yang selaras."""
     classes = TARGET_CLASSES
     probs_pct = [probabilities[c] * 100 for c in classes]
     colors = [BAR_COLORS[c] for c in classes]
 
     fig, ax = plt.subplots(figsize=(6.8, 3.0))
-    bars = ax.barh(classes, probs_pct, color=colors, height=0.52, edgecolor="#333333", linewidth=0.6)
-    ax.set_xlim(0, 114)
-    ax.set_xlabel("Probabilitas (%)", fontsize=10, fontweight="bold")
-    ax.set_title("Grafik Probabilitas Prediksi", fontsize=11, fontweight="bold", pad=10)
+    fig.patch.set_facecolor("#0F172A")
+    ax.set_facecolor("#0F172A")
+
+    bars = ax.barh(classes, probs_pct, color=colors, height=0.48, edgecolor="none")
+    ax.set_xlim(0, 118)
+    ax.set_xlabel("Probabilitas (%)", fontsize=9.5, fontweight="bold", color="#CBD5E1")
+    ax.set_title(
+        f"Distribusi Probabilitas — {algorithm_name}",
+        fontsize=11,
+        fontweight="bold",
+        color="#F8FAFC",
+        pad=12,
+    )
     ax.invert_yaxis()
-    ax.grid(axis="x", linestyle="--", alpha=0.5)
+    ax.grid(axis="x", linestyle="--", alpha=0.25, color="#94A3B8")
     ax.set_axisbelow(True)
+    ax.tick_params(colors="#E2E8F0", labelsize=9.5)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#334155")
+    ax.spines["bottom"].set_color("#334155")
 
     for bar, pct in zip(bars, probs_pct):
         ax.text(
-            bar.get_width() + 2.0,
+            bar.get_width() + 2.2,
             bar.get_y() + bar.get_height() / 2,
-            f"{pct:.2f}%",
+            f"{pct:.2f}%".replace(".", ","),
             va="center",
             fontsize=10,
             fontweight="bold",
-            color="#222222",
+            color="#F8FAFC",
         )
 
     plt.tight_layout()
@@ -254,84 +406,108 @@ def plot_probability_chart(probabilities: Dict[str, float]):
 
 
 # =============================================================================
-# HALAMAN 1: BERANDA
+# HALAMAN 1: BERANDA (DARK AESTHETIC, BERSIH & MINIMALIS)
 # =============================================================================
 def render_beranda() -> None:
-    """Menampilkan halaman Beranda sebagai halaman pertama aplikasi."""
-    st.title("🤖 AI Dependence Predictor")
+    """Menampilkan halaman Beranda sebagai tampilan awal tanpa navigasi atas."""
+    st.html(
+        "<div style='margin-bottom:0.35rem;font-size:0.8rem;font-weight:600;"
+        "letter-spacing:0.12em;text-transform:uppercase;color:#38BDF8;'>"
+        "AI ACADEMIC INSIGHT</div>"
+    )
+    st.title("AI Dependence Predictor")
     st.subheader("Prediksi Tingkat Ketergantungan Mahasiswa terhadap AI")
-    st.write(
-        "Sistem berbasis *Machine Learning* untuk memprediksi tingkat ketergantungan "
-        "mahasiswa terhadap *Artificial Intelligence* (**Rendah**, **Sedang**, atau **Tinggi**) "
-        "berdasarkan profil mahasiswa dan penilaian indikator akademik."
-    )
-    st.divider()
 
-    st.markdown("### Tentang Algoritma Random Forest")
-    st.write(
-        "Aplikasi ini menggunakan algoritma **Random Forest Classifier** (*Supervised Learning* — "
-        "*Multiclass Classification*) yang menggabungkan prediksi dari **200 pohon keputusan** "
-        "untuk menghasilkan kategori prediksi beserta probabilitas masing-masing kelas secara objektif. "
-        "Model dilatih pada data survei mahasiswa **Viet et al. (2026)** dengan **24 fitur prediktor** "
-        "dan seluruh pra-pemrosesan tersimpan utuh di dalam `model.joblib`."
-    )
+    st.write("")
 
-    row1_c1, row1_c2 = st.columns(2)
-    row1_c1.metric("Algoritma", "Random Forest")
-    row1_c2.metric("Jumlah Fitur", "24 Fitur Prediktor")
+    with st.container(border=True):
+        st.markdown("#### Tentang Website")
+        st.write(
+            "Website ini membantu mahasiswa mengetahui tingkat ketergantungan terhadap AI "
+            "dalam aktivitas kuliah. Berdasarkan profil singkat dan pengalaman belajarmu, "
+            "sistem akan memperkirakan apakah tingkat ketergantungan berada pada kategori "
+            "**Rendah**, **Sedang**, atau **Tinggi**, lengkap dengan peluang tiap kategori "
+            "dan saran belajar yang seimbang."
+        )
 
-    row2_c1, row2_c2 = st.columns(2)
-    row2_c1.metric("Akurasi Testing (n = 316)", "67,72%")
-    row2_c2.metric("Macro F1-Score Testing", "0,6150")
-    st.caption(
-        "Metrik evaluasi aktual pada 316 data testing penelitian (pada uji sensitivitas 270 data testing "
-        "tanpa overlap profil fitur: Akurasi 62,59% dan Macro F1-Score 0,5805)."
-    )
+    st.write("")
 
-    st.markdown("### Alur Penggunaan")
-    st.markdown(
-        """
-        1. Tekan tombol **Mulai Prediksi** di bawah ini.
-        2. Lengkapi **5 Informasi Mahasiswa** dan **19 Indikator Penilaian Akademik** (skala Likert 1–5).
-        3. Tekan **Prediksi Sekarang** untuk melihat kategori, probabilitas, grafik, dan rekomendasi singkat.
-        """
-    )
+    with st.container(border=True):
+        st.markdown("#### Cara Menggunakan")
+        st.markdown(
+            "1. Tekan tombol **Mulai Prediksi** di bawah untuk membuka formulir.\n"
+            "2. Pilih metode prediksi (**Random Forest** atau **Naive Bayes**), lalu isi "
+            "5 data profil mahasiswa dan 19 pernyataan pengalaman belajar dengan skala **1–5**.\n"
+            "3. Tekan **Prediksi** untuk melihat kategori hasil, probabilitas, dan rekomendasi belajar."
+        )
 
-    st.markdown("")
+    st.write("")
+
     if st.button("Mulai Prediksi", type="primary", width="stretch", key="btn_mulai_prediksi"):
         st.session_state["page"] = "prediksi"
         st.rerun()
 
-    st.divider()
-    st.caption(NON_DIAGNOSIS_DISCLAIMER)
-
 
 # =============================================================================
-# HALAMAN 2: FORMULIR PREDIKSI & HASIL PREDIKSI
+# HALAMAN 2: PREDIKSI
 # =============================================================================
 def render_prediksi() -> None:
-    """Menampilkan halaman Formulir Prediksi beserta hasil prediksi di bawah formulir."""
-    st.title("🤖 AI Dependence Predictor")
-    st.caption("Formulir Prediksi Tingkat Ketergantungan Mahasiswa terhadap AI")
-
-    if st.button("← Kembali ke Beranda", key="btn_kembali_atas"):
+    """Menampilkan halaman Prediksi bertema gelap dengan tombol Kembali ke Beranda."""
+    if st.button("← Kembali ke Beranda", type="secondary", key="btn_kembali_atas"):
         st.session_state["page"] = "beranda"
         st.rerun()
 
-    st.divider()
+    st.title("Prediksi Ketergantungan AI")
+    st.caption(
+        "Isi seluruh pertanyaan berikut sesuai kondisi belajarmu saat ini. "
+        "Tidak ada jawaban benar atau salah."
+    )
 
     try:
-        pipeline = load_model()
+        models = load_models()
     except FileNotFoundError as exc:
         st.error(str(exc))
         return
 
-    st.markdown("### 📋 Formulir Prediksi")
-    st.write("Lengkapi seluruh **5 informasi mahasiswa** dan **19 indikator penilaian akademik** berikut.")
+    with st.container(border=True):
+        st.markdown("**Panduan Skala 1–5** *(untuk pernyataan pengalaman belajar)*")
+        st.caption(
+            "1 = Sangat Tidak Setuju  ·  2 = Tidak Setuju  ·  3 = Netral  ·  "
+            "4 = Setuju  ·  5 = Sangat Setuju"
+        )
+
+    st.write("")
 
     with st.form("prediction_form", clear_on_submit=False):
-        # Bagian 1: Informasi Mahasiswa (5 input)
-        st.markdown("#### 1. Informasi Mahasiswa")
+        # Pilihan Algoritma Prediksi (Random Forest tetap default secara sistem)
+        st.markdown("#### Metode Prediksi")
+        selected_algo = st.radio(
+            "Pilih algoritma:",
+            options=["Random Forest", "Naive Bayes"],
+            index=0,
+            horizontal=True,
+            key="input_algorithm",
+        )
+        algo_col1, algo_col2 = st.columns(2)
+        with algo_col1:
+            with st.container(border=True):
+                st.markdown("**Random Forest**")
+                st.caption(
+                    "Random Forest adalah algoritma yang menggunakan beberapa pohon keputusan "
+                    "untuk menentukan hasil prediksi berdasarkan pola dari data mahasiswa."
+                )
+        with algo_col2:
+            with st.container(border=True):
+                st.markdown("**Naive Bayes**")
+                st.caption(
+                    "Naive Bayes adalah algoritma yang menggunakan perhitungan probabilitas "
+                    "untuk memperkirakan tingkat ketergantungan mahasiswa terhadap AI."
+                )
+
+        st.divider()
+
+        # Bagian 1: Profil Mahasiswa (5 input wajib)
+        st.markdown("#### 1. Profil Mahasiswa")
         col1, col2 = st.columns(2)
         with col1:
             gender_val = st.selectbox(
@@ -346,12 +522,12 @@ def render_prediksi() -> None:
                 "Tahun perkuliahan",
                 options=list(CATEGORY_LABELS["year"].keys()),
                 index=None,
-                placeholder="Pilih tahun perkuliahan...",
+                placeholder="Pilih tahun kuliah...",
                 format_func=lambda x: CATEGORY_LABELS["year"][x],
                 key="input_year",
             )
             uni_val = st.selectbox(
-                "Jenis universitas",
+                "Jenis perguruan tinggi",
                 options=list(CATEGORY_LABELS["university_type"].keys()),
                 index=None,
                 placeholder="Pilih jenis universitas...",
@@ -360,43 +536,58 @@ def render_prediksi() -> None:
             )
         with col2:
             major_val = st.selectbox(
-                "Bidang atau program studi",
+                "Bidang atau rumpun jurusan",
                 options=list(CATEGORY_LABELS["major"].keys()),
                 index=None,
-                placeholder="Pilih bidang studi...",
+                placeholder="Pilih bidang jurusan...",
                 format_func=lambda x: CATEGORY_LABELS["major"][x],
                 key="input_major",
             )
             usage_val = st.selectbox(
-                "Durasi penggunaan AI",
+                "Lama menggunakan AI untuk belajar",
                 options=list(CATEGORY_LABELS["ai_usage_duration"].keys()),
                 index=None,
-                placeholder="Pilih durasi penggunaan AI...",
+                placeholder="Pilih lama penggunaan AI...",
                 format_func=lambda x: CATEGORY_LABELS["ai_usage_duration"][x],
                 key="input_ai_usage_duration",
             )
 
-        # Bagian 2: Penilaian Akademik (19 indikator dalam 4 bagian yang dapat dibuka/ditutup)
-        st.markdown("#### 2. Penilaian Akademik (Skala Likert 1–5)")
-        st.caption(
-            "**1** = Sangat Tidak Setuju · **2** = Tidak Setuju · **3** = Netral · "
-            "**4** = Setuju · **5** = Sangat Setuju"
-        )
+        st.divider()
+
+        # Bagian 2: Penilaian Pengalaman Belajar (19 input wajib skala 1-5)
+        st.markdown("#### 2. Penilaian Pengalaman Belajar (Skala 1–5)")
+        st.caption("Pilih angka 1 (Sangat Tidak Setuju) sampai 5 (Sangat Setuju) pada setiap pernyataan.")
 
         construct_groups = [
-            ("Academic Self-Efficacy — Efikasi Diri Akademik (ASE1–ASE6)", ASE_FEATURES),
-            ("Academic Stress — Stres Akademik (AST1–AST4)", AST_FEATURES),
-            ("Critical Thinking — Berpikir Kritis (CT1–CT4)", CT_FEATURES),
-            ("Performance Expectancy — Ekspektasi Kinerja AI (PE1–PE5)", PE_FEATURES),
+            (
+                "Kepercayaan Diri Akademik (6 pernyataan)",
+                "Seberapa yakin kamu memahami materi dan menyelesaikan tugas secara mandiri.",
+                ASE_FEATURES,
+            ),
+            (
+                "Tekanan & Stres Kuliah (4 pernyataan)",
+                "Seberapa besar beban tugas dan kecemasan menghadapi tenggat waktu kuliah.",
+                AST_FEATURES,
+            ),
+            (
+                "Kebiasaan Berpikir Kritis (4 pernyataan)",
+                "Kebiasaan memeriksa kebenaran informasi dan menimbang berbagai sudut pandang.",
+                CT_FEATURES,
+            ),
+            (
+                "Harapan Manfaat AI (5 pernyataan)",
+                "Seberapa besar kamu merasa AI membantu mempercepat tugas dan meningkatkan hasil belajar.",
+                PE_FEATURES,
+            ),
         ]
 
         likert_inputs: Dict[str, Any] = {}
-        for title, feat_list in construct_groups:
-            with st.expander(title, expanded=True):
-                st.caption("Skala: 1 = Sangat Tidak Setuju · 2 = Tidak Setuju · 3 = Netral · 4 = Setuju · 5 = Sangat Setuju")
-                for feat in feat_list:
+        for group_title, group_helper, feat_list in construct_groups:
+            with st.expander(group_title, expanded=True):
+                st.caption(group_helper)
+                for idx, feat in enumerate(feat_list, start=1):
                     likert_inputs[feat] = st.radio(
-                        f"**{feat.upper()}** — {INDICATOR_DESCRIPTIONS[feat]}",
+                        f"{idx}. {INDICATOR_DESCRIPTIONS[feat]}",
                         options=LIKERT_OPTIONS,
                         index=None,
                         format_func=str,
@@ -404,17 +595,14 @@ def render_prediksi() -> None:
                         key=f"input_{feat}",
                     )
 
+        st.write("")
         submitted = st.form_submit_button(
-            "Prediksi Sekarang",
+            "Prediksi",
             type="primary",
             width="stretch",
         )
 
-    if st.button("Kembali ke Beranda", width="stretch", key="btn_kembali_bawah"):
-        st.session_state["page"] = "beranda"
-        st.rerun()
-
-    # Hasil Prediksi ditampilkan di bawah formulir pada halaman Prediksi
+    # Hasil Prediksi ditampilkan di bawah formulir
     if submitted:
         raw_inputs: Dict[str, Any] = {
             **likert_inputs,
@@ -427,17 +615,18 @@ def render_prediksi() -> None:
 
         missing_fields = [feat for feat in ALL_FEATURES if raw_inputs.get(feat) is None]
         if missing_fields:
-            missing_text = ", ".join(f"`{f.upper()}`" for f in missing_fields)
             st.error(
-                f"Formulir belum lengkap! Harap isi seluruh **24 input wajib** terlebih dahulu. "
-                f"Masih terdapat **{len(missing_fields)} kolom** yang kosong: {missing_text}."
+                f"Masih ada **{len(missing_fields)} pertanyaan** yang belum diisi. "
+                "Lengkapi seluruh 5 profil mahasiswa dan 19 pernyataan skala 1–5 terlebih dahulu."
             )
             return
 
+        selected_pipeline = models[selected_algo]
+
         try:
-            result = run_prediction(raw_inputs, pipeline)
+            result = run_prediction(raw_inputs, selected_pipeline)
         except Exception as exc:
-            st.error(f"Terjadi kesalahan saat melakukan prediksi: {exc}")
+            st.error(f"Terjadi kendala saat memproses prediksi: {exc}")
             return
 
         pred_cls = result["predicted_class"]
@@ -445,51 +634,46 @@ def render_prediksi() -> None:
         cfg = RESULT_CONFIG[pred_cls]
 
         st.divider()
-        st.markdown("### 📊 Hasil Prediksi")
+        st.markdown("### Hasil Prediksi")
 
-        st.markdown(
-            f"""
-            <div style="
-                background-color: {cfg['bg']};
-                border-left: 6px solid {cfg['border']};
-                border-radius: 10px;
-                padding: 1.15rem 1.25rem;
-                margin-bottom: 1rem;
-                word-wrap: break-word;
-            ">
-                <h2 style="margin: 0 0 0.4rem 0; color: {cfg['color']}; font-size: clamp(1.15rem, 3.2vw, 1.55rem); line-height: 1.3;">
-                    {cfg['icon']} {cfg['title']}
-                </h2>
-                <p style="margin: 0; color: #222222; font-size: 0.96rem; line-height: 1.5;">
-                    {cfg['description']}
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        with st.container(border=True):
+            st.caption(f"Algoritma: {selected_algo}")
+            st.html(
+                f"<div style='border-left:4px solid {cfg['accent']};padding-left:0.9rem;margin:0.25rem 0 0.6rem 0;'>"
+                f"<div style='font-size:1.35rem;font-weight:700;color:{cfg['accent']};'>{cfg['title']}</div>"
+                f"</div>"
+            )
+            st.write(cfg["description"])
 
-        st.markdown("#### Rincian Probabilitas")
+        st.write("")
         p1, p2, p3 = st.columns(3)
-        p1.metric("🟢 Rendah", f"{probs['Rendah'] * 100:.2f}%".replace(".", ","))
-        p2.metric("🟡 Sedang", f"{probs['Sedang'] * 100:.2f}%".replace(".", ","))
-        p3.metric("🔴 Tinggi", f"{probs['Tinggi'] * 100:.2f}%".replace(".", ","))
+        p1.metric("Rendah", fmt_pct(probs["Rendah"]))
+        p2.metric("Sedang", fmt_pct(probs["Sedang"]))
+        p3.metric("Tinggi", fmt_pct(probs["Tinggi"]))
 
-        fig = plot_probability_chart(probs)
+        st.write("")
+        fig = plot_probability_chart(probs, selected_algo)
         st.pyplot(fig, width="stretch")
         plt.close(fig)
 
-        st.markdown("#### 💡 Rekomendasi Edukatif Singkat")
-        for rec in cfg["recommendations"]:
-            st.markdown(f"- {rec}")
+        with st.container(border=True):
+            st.markdown("#### Rekomendasi Edukatif")
+            for rec in cfg["recommendations"]:
+                st.markdown(f"- {rec}")
 
-        st.info(f"**Disclaimer:** {NON_DIAGNOSIS_DISCLAIMER}")
+    st.write("")
+    if st.button("Kembali ke Beranda", type="secondary", width="stretch", key="btn_kembali_bawah"):
+        st.session_state["page"] = "beranda"
+        st.rerun()
 
 
 # =============================================================================
-# ROUTING DUA HALAMAN UTAMA (BERANDA <-> PREDIKSI)
+# ROUTING DUA HALAMAN (BERANDA -> PREDIKSI)
 # =============================================================================
 def main() -> None:
-    """Mengatur perpindahan antara halaman Beranda dan halaman Prediksi."""
+    """Menginjeksikan tema Dark Aesthetic dan mengatur perpindahan Beranda <-> Prediksi."""
+    st.html(DARK_AESTHETIC_CSS)
+
     if "page" not in st.session_state:
         st.session_state["page"] = "beranda"
 
